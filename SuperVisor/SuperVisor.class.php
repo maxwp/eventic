@@ -66,7 +66,7 @@ class SuperVisor extends Pattern_ASingleton {
             $needArray[$superID][$superHash] = true;
 
             // определяем приоритет процесса
-            $superPriority = $data['priority'] ?? 0;
+            $superPriority = $data['priority'] ?? Cron_Priority_Const::PRIORITY_DEFAULT;
 
             Cron::Get()->add(
                 SuperRun::class,

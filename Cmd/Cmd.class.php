@@ -21,7 +21,7 @@ class Cmd extends Pattern_ASingleton {
             throw new Exception('UDP-message too long');
         }
 
-        $result = $this->_socketUDP->writeTo(
+        $this->_socketUDP->writeTo(
             $message,
             $length,
             $serverIP,
@@ -29,7 +29,7 @@ class Cmd extends Pattern_ASingleton {
         );
 
         # debug:start
-        Cli::Print_n("cmd $cmdClass to $serverIP result=$result");
+        Cli::Print_n("cmd $cmdClass to $serverIP");
         # debug:end
     }
 
