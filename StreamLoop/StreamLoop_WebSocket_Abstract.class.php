@@ -30,7 +30,7 @@ abstract class StreamLoop_WebSocket_Abstract extends StreamLoop_TCP_Abstract {
 
         // на каждый connect новый период пинга:
         // плавно от 10.00 до 15.00 sec
-        $this->_pingPeriod = rand(1000, 1500) / 100;
+        $this->_pingPeriod = rand(1000, 1500) * 0.01;
     }
 
     public function disconnect() {
