@@ -76,6 +76,10 @@ class Cli {
         self::Print_n($separator);
 
         foreach ($args as $arg) {
+            if (!$arg) {
+                continue;
+            }
+
             foreach ((array) $arg as $text) {
                 foreach (preg_split('/\R/u', (string) $text) as $line) {
                     self::Print_n('   ' . $line);
@@ -97,6 +101,10 @@ class Cli {
 
         self::PrintSGRStart(self::BOLD_ON, self::FG_GREEN_BRIGHT);
         foreach ($args as $arg) {
+            if (!$arg) {
+                continue;
+            }
+
             foreach ((array) $arg as $text) {
                 foreach (preg_split('/\R/u', (string) $text) as $line) {
                     if ($first) {
@@ -132,6 +140,10 @@ class Cli {
 
         self::PrintSGRStart(self::BOLD_ON, self::FG_GREEN_BRIGHT);
         foreach ($args as $arg) {
+            if (!$arg) {
+                continue;
+            }
+
             foreach ((array) $arg as $text) {
                 foreach (preg_split('/\R/u', (string) $text) as $line) {
                     self::Print_n(
