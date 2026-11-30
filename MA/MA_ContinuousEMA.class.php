@@ -23,7 +23,6 @@ class MA_ContinuousEMA implements MA_Interface {
         $this->_ema = $initEMA;
         $this->_value = $initEMA;
         $this->_ts = 1.0; // стартовое время далеко в прошлом
-
     }
 
     /**
@@ -36,9 +35,10 @@ class MA_ContinuousEMA implements MA_Interface {
         }
         # debug:end
 
-        $dt = $ts - $this->_ts;
-        if ($dt > 0) {
-            $decay = exp(-$dt * $this->_tauInverted);
+        // внимание! тут специально считается отрицательное dt, чтобы потом в exp не пихать минус
+        $dt = $this->_ts - $ts;
+        if ($dt < 0) {
+            $decay = exp($dt * $this->_tauInverted);
             $this->_ema = $decay * $this->_ema + (1.0 - $decay) * $this->_value;
         }
 

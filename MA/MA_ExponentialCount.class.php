@@ -14,12 +14,13 @@ class MA_ExponentialCount implements MA_Interface {
 
     private function _advance($ts) {
         if ($this->_ts > 0) {
-            $dt = $ts - $this->_ts;
+            // внимание! тут специально считается отрицательное dt, чтобы потом в exp не пихать минус
+            $dt = $this->_ts - $ts;
 
             // тут может быть time walk, потому что я вызываю ее по tsEvent которые путаются,
             // это не проблема
-            if ($dt > 0) {
-                $this->_count *= exp(-$dt * $this->_tauInverted);
+            if ($dt < 0) {
+                $this->_count *= exp($dt * $this->_tauInverted);
             }
         }
 
