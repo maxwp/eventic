@@ -17,12 +17,13 @@ class MA_ContinuousEMA implements MA_Interface {
             throw new InvalidArgumentException('Tau must be positive');
         }
 
-        $this->_tau = $tau;
+        $this->_tauInverted = 1.0 / $tau;
 
         // я сразу задаю EMA, чтобы не гонять дальше бесконечные проверки if null
         $this->_ema = $initEMA;
         $this->_value = $initEMA;
         $this->_ts = 1.0; // стартовое время далеко в прошлом
+
     }
 
     /**
@@ -37,7 +38,7 @@ class MA_ContinuousEMA implements MA_Interface {
 
         $dt = $ts - $this->_ts;
         if ($dt > 0) {
-            $decay = exp(-$dt / $this->_tau);
+            $decay = exp(-$dt * $this->_tauInverted);
             $this->_ema = $decay * $this->_ema + (1.0 - $decay) * $this->_value;
         }
 
@@ -68,7 +69,7 @@ class MA_ContinuousEMA implements MA_Interface {
         return $this->_ema;
     }
 
-    private $_tau; // float
+    private $_tauInverted; // float
     private $_ema = 0.0; // float
     private $_value = 0.0; // float
     private $_ts = 0.0; // float

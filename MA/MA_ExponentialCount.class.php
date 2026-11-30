@@ -9,7 +9,7 @@ class MA_ExponentialCount implements MA_Interface {
             throw new InvalidArgumentException('tau must be positive');
         }
 
-        $this->_tau = $tau;
+        $this->_tauInverted = 1 / $tau;
     }
 
     private function _advance($ts) {
@@ -19,7 +19,7 @@ class MA_ExponentialCount implements MA_Interface {
             // тут может быть time walk, потому что я вызываю ее по tsEvent которые путаются,
             // это не проблема
             if ($dt > 0) {
-                $this->_count *= exp(-$dt / $this->_tau);
+                $this->_count *= exp(-$dt * $this->_tauInverted);
             }
         }
 
@@ -37,7 +37,7 @@ class MA_ExponentialCount implements MA_Interface {
         return $this->_count;
     }
 
-    private $_tau;
+    private $_tauInverted; // float
     private $_ts = 0.0;
     private $_count = 0.0;
 }
