@@ -42,7 +42,6 @@ class MA_ContinuousEMA implements MA_Interface {
             $this->_ema = $decay * $this->_ema + (1.0 - $decay) * $this->_value;
         }
 
-
         $this->_ts = $ts;
     }
 
