@@ -54,6 +54,13 @@ abstract class StreamLoop_WebSocket_Abstract extends StreamLoop_TCP_Abstract {
             // buffer to locals
             $buffer = $this->_buffer;
 
+            // stream to locals, это оправдано для resource, потому что чаще всего 2 вызова;
+            // но есть нюанс: если в процессе чтения вызовется eof > throwError > disconnect, то disconnect поставит stream=null,
+            // но у меня он еще останется в этом цикле. Теоретически это не приведет к проблемам, максимум fread(null) и это будет Error/Exception,
+            // но такое редко может быть.
+            // Все равно stream to locals сильно оправдан для drain.
+            $stream = $this->stream;
+
             /*
              * Обяснение по меткам времени:
              * - за счет того, что я делаю fread drain, то на втором круге fread уже могут быть новые данные.
@@ -69,22 +76,25 @@ abstract class StreamLoop_WebSocket_Abstract extends StreamLoop_TCP_Abstract {
                 // потому что если доступно две записи, то хоть 100 мегабайт в fread укажи - он вернет только первую.
                 // в live это редкий случай, но бывает.
                 // читаю до 5 раз по 64К
+
+                // для no-crypto не нужен drain, но я не могу занести это в переменную drainLimit, потому что будет постоянный to locals ее.
+                // выгоднее внутри проверять if length < 64K - на выход
                 for ($drainCounter = 1; $drainCounter <= 5; $drainCounter++) {
-                    $data = fread($this->stream, 65536); // 64K
-                    $length = strlen($data); // O(1)
+                    $data = fread($stream, 65536); // 64K
 
                     # debug:start
-                    Cli::Print_n(__CLASS__ . ": drain=$drainCounter fread($length) $data");
+                    Cli::Print_n(__CLASS__ . ": drain=$drainCounter fread(".strlen($data).") $data");
                     # debug:end
 
-                    if ($length > 0) {
+                    if ($data) {
                         // так надо делать для if-tree hot path: потому что данные чаще есть чем нет
                         $buffer .= $data;
 
                         // если у меня нет шифрования и fread вернул меньше запрашиваемого - то stop drain, дальше данных нет
                         // тут чаще no-crypto, поэтому оно первое в if-tree
                         if ($this->_cryptoInverted) {
-                            if ($length < 65536) {
+                            // 11 ns на вызов strlen + 4 на if = это быстрее чем один fread на втором круге
+                            if (strlen($data) < 65536) {
                                 break;
                             }
                         }
@@ -105,11 +115,17 @@ abstract class StreamLoop_WebSocket_Abstract extends StreamLoop_TCP_Abstract {
 
                         // насрать: если соединение закрылось, то проще сразу сказать что всему пиздец чем дочитывать данные
                         throw new StreamLoop_Exception(StreamLoop_TCP_Const::ERROR_CLOSED);
+                    } else {
+                        // здесь $data === '0', длина заведомо равна 1
+                        $buffer .= $data;
+
+                        if ($this->_cryptoInverted) {
+                            break;
+                        }
                     }
                 }
 
                 // === STEP 2: ws frame parser ===
-
                 $bufLen = strlen($buffer); // O(1)
                 $offset = 0;
 
@@ -117,7 +133,7 @@ abstract class StreamLoop_WebSocket_Abstract extends StreamLoop_TCP_Abstract {
                 while ($bufLen - $offset >= 2) {
                     $secondByte = ord($buffer[$offset + 1]);
 
-                    // FAST PATH
+                    // === FAST PATH ===
                     // законченный TEXT-кадр, без маски, длина через 126
                     if ($secondByte == 126) { // Маски нет, длина payload записана следующими двумя байтами
                         if ($buffer[$offset] == "\x81") { // FIN=1, RSV=0, opcode=text
@@ -155,6 +171,7 @@ abstract class StreamLoop_WebSocket_Abstract extends StreamLoop_TCP_Abstract {
                         }
                     }
 
+                    // === NORMAL PATH ===
                     $lenFlag = $secondByte & 0x7F;
 
                     if ($lenFlag == 126) { // чаще всего срабатывает 126
