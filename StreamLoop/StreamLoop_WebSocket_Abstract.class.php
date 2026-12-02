@@ -159,17 +159,11 @@ abstract class StreamLoop_WebSocket_Abstract extends StreamLoop_TCP_Abstract {
                                 break;
                             }
 
-                            //var_dump(($frameEnd == $bufLen));
-
-                            $this->_onReceive( // fast path
-                                $tsSelect,
-                                substr(
-                                    $buffer,
-                                    $offset + 4,
-                                    $payloadLength
-                                ),
-                                1
-                            );
+                            if ($frameEnd === $bufLen) {
+                                $this->_onReceive($tsSelect, substr($buffer, $offset + 4, $payloadLength), 1);
+                            } elseif ($this->_lastFrameOnlyInverted) {
+                                $this->_onReceive($tsSelect, substr($buffer, $offset + 4, $payloadLength), 1);
+                            }
 
                             $this->_active = true;
 
@@ -528,6 +522,10 @@ abstract class StreamLoop_WebSocket_Abstract extends StreamLoop_TCP_Abstract {
         }
     }
 
+    public function setLastFrameOnlyMode($mode) {
+        $this->_lastFrameOnlyInverted = !$mode;
+    }
+
     public function __construct(StreamLoop $loop) {
         parent::__construct($loop);
 
@@ -547,5 +545,6 @@ abstract class StreamLoop_WebSocket_Abstract extends StreamLoop_TCP_Abstract {
     private $_pingPeriod = 0.0; // float
     private $_fragmentOpcode = -1; // -1 это null, я так сделал чтобы не делать === потому что оно тяжелее чем ==
     private $_fragmentPayload = '';
+    private $_lastFrameOnlyInverted = true; // default false, but inverted
 
 }
