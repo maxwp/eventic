@@ -51,241 +51,246 @@ abstract class StreamLoop_WebSocket_Abstract extends StreamLoop_TCP_Abstract {
     public function readyRead($tsSelect) {
         // if-tree optimization
         if ($this->_state == StreamLoop_TCP_Const::STATE_READY) {
+            // buffer to locals
             $buffer = $this->_buffer;
-            $bufLen = strlen($buffer); // O(1)
-            $offset = 0;
+
+            /*
+             * Обяснение по меткам времени:
+             * - за счет того, что я делаю fread drain, то на втором круге fread уже могут быть новые данные.
+             * - из-за этого точное время tsReceived просто негде замерять: если до fread - то может быть опережение, после fread - опоздание.
+             * - поэтому я ориентируюсь на tsSelect, это время сразу после epoll/socket_select, которое показываетч то сейчас надо делать fread по этому сокету.
+             * = в некоторых случаях оно будет опережать данные, но это несколько us (даже не ms), но чаще всего оно будет более близкое к реальному hw ts.
+             */
 
             // один общий try-catch экономит до 11% cpu time если вызовов onReceive несколько
             try {
-                for ($drainCounter = 1; $drainCounter <= 10; $drainCounter ++) {
-                    $data = fread($this->stream, 16384);
-                    $tsReceived = microtime(true); // точное время сразу после чтения
-                    $length = strlen($data); // O(1)
+                // === STEP 1: drain fread to byffer ===
+                // из-за особенностей TLS надо делать drain:
+                // потому что если доступно две записи, то хоть 100 мегабайт в fread укажи - он вернет только первую.
+                // в live это редкий случай, но бывает.
+                // читаю до 5 раз по 64К
+                for ($drainCounter = 1; $drainCounter <= 5; $drainCounter++) {
+                    $data = fread($this->stream, 65536);
 
                     # debug:start
-                    Cli::Print_n(__CLASS__ . ": drain=$drainCounter fread($length) $data");
+                    Cli::Print_n(__CLASS__ . ": drain=$drainCounter fread(".strlen($data).") $data");
                     # debug:end
 
-                    // чаще всего будет срабатывать length > 0
-                    if ($length > 0) {
+                    if ($data) {
+                        // так надо делать для if-tree hot path: потому что данные чаще есть чем нет
                         $buffer .= $data;
-                        $bufLen += $length;
-
-                        // минимальный заголовок - 2 байта
-                        while ($bufLen - $offset >= 2) {
-                            $secondByte = ord($buffer[$offset + 1]);
-
-                            // FAST PATH
-                            // законченный TEXT-кадр, без маски, длина через 126
-                            if ($secondByte == 126) { // Маски нет, длина payload записана следующими двумя байтами
-                                if ($buffer[$offset] == "\x81") { // FIN=1, RSV=0, opcode — text
-                                    // Для заголовка нужны 4 байта.
-                                    if ($bufLen - $offset < 4) {
-                                        break;
-                                    }
-
-                                    $payloadLength = (ord($buffer[$offset + 2]) << 8) | ord($buffer[$offset + 3]);
-
-                                    $frameEnd = $offset + 4 + $payloadLength;
-
-                                    // кадр еще не дочитан
-                                    if ($frameEnd > $bufLen) {
-                                        break;
-                                    }
-
-                                    $this->_onReceive( // fast path
-                                        $tsReceived,
-                                        substr(
-                                            $buffer,
-                                            $offset + 4,
-                                            $payloadLength
-                                        ),
-                                        1
-                                    );
-
-                                    $this->_active = true;
-
-                                    // Сразу переходим к следующему кадру.
-                                    $offset = $frameEnd;
-                                    continue;
-                                }
-                            }
-
-                            $lenFlag = $secondByte & 0x7F;
-
-                            if ($lenFlag == 126) { // чаще всего срабатывает 126
-                                $maskOffset = 4; // 2 + 2 bytes ext len
-                                if ($bufLen - $offset < $maskOffset) {
-                                    break;
-                                }
-                                $payloadLength = (ord($buffer[$offset + 2]) << 8) | ord($buffer[$offset + 3]);
-                            } elseif ($lenFlag == 127) { // 127 почти никогда не срабатывает
-                                $maskOffset = 10; // 2 + 8 bytes ext len
-                                if ($bufLen - $offset < $maskOffset) {
-                                    break;
-                                }
-                                // я проверял, тут unpack(J) это правильно и это быстрее чем ord
-                                $payloadLength = unpack('J', $buffer, $offset + 2)[1];
-                            } else {
-                                $maskOffset = 2;
-                                $payloadLength = $lenFlag; // 0..125
-                            }
-
-                            // разные ветки на if masked or not, причем обычно NOT masked:
-                            if ($secondByte < 128) {
-                                // not masked
-                                $frameLength = $maskOffset + $payloadLength;
-                                if ($bufLen - $offset < $frameLength) {
-                                    break;
-                                }
-
-                                $payload = substr(
-                                    $buffer,
-                                    $offset + $maskOffset,
-                                    $payloadLength
-                                );
-                            } else {
-                                // masked
-                                $frameLength = $maskOffset + $payloadLength + 4;
-                                if ($bufLen - $offset < $frameLength) {
-                                    break;
-                                }
-
-                                $payload = substr(
-                                    $buffer,
-                                    $offset + $maskOffset + 4,
-                                    $payloadLength
-                                );
-
-                                $maskKey = substr($buffer, $offset + $maskOffset, 4);
-
-                                // повторяем маску до длины payload и XOR'им строкой
-                                //$mask = str_repeat($maskKey, ($payloadLength + 3) >> 2);
-                                //$payload ^= substr($mask, 0, $payloadLength);
-                                // XOR возьмет только strlen($payload) байт из правого операнда автоматически
-                                $payload ^= str_repeat($maskKey, ($payloadLength >> 2) + 1);
-                            }
-
-                            // обработка опкодов
-                            $firstByte = ord($buffer[$offset]);
-                            $fin = ($firstByte & 0x80) !== 0;
-                            $opcode = $firstByte & 0x0F;
-
-                            if ($opcode == 0x1) { // text
-                                # debug:start
-                                Cli::Print_n(__CLASS__.': received opcode='.$opcode.' '.$payload);
-                                # debug:end
-
-                                if ($fin) {
-                                    $this->_onReceive($tsReceived, $payload, $opcode); // text
-                                } else {
-                                    $this->_fragmentOpcode = $opcode;
-                                    $this->_fragmentPayload = $payload;
-                                }
-                            } elseif ($opcode == 0x2) { // binary
-                                # debug:start
-                                Cli::Print_n(__CLASS__.': received opcode='.$opcode.' '.$payload);
-                                # debug:end
-
-                                if ($fin) {
-                                    $this->_onReceive($tsReceived, $payload, $opcode); // binary
-                                } else {
-                                    $this->_fragmentOpcode = $opcode;
-                                    $this->_fragmentPayload = $payload;
-                                }
-                            } elseif ($opcode == 0x0) { // continuation
-                                # debug:start
-                                Cli::Print_n(__CLASS__.': received opcode='.$opcode.' '.$payload);
-                                # debug:end
-
-                                if ($this->_fragmentOpcode < 0) {
-                                    throw new StreamLoop_Exception(StreamLoop_WebSocket_Const::ERROR_UNKNOWN_OPCODE);
-                                }
-
-                                $this->_fragmentPayload .= $payload;
-
-                                if ($fin) {
-                                    $this->_onReceive($tsReceived, $this->_fragmentPayload, $this->_fragmentOpcode); // fragmented
-                                    $this->_fragmentOpcode = -1;
-                                    $this->_fragmentPayload = '';
-                                }
-                            } elseif ($opcode == 0xA) { // FRAME PONG
-                                # debug:start
-                                Cli::Print_n(__CLASS__ . ": received frame-pong $payload");
-                                # debug:end
-                            } elseif ($opcode == 0x9) { // FRAME PING
-                                # debug:start
-                                Cli::Print_n(__CLASS__ . ": received frame-ping & sent frame-pong $payload");
-                                # debug:end
-
-                                $this->write($payload, 0xA); // pong
-                            } elseif ($opcode == 0x8) { // FRAME CLOSED
-                                throw new StreamLoop_Exception(StreamLoop_TCP_Const::ERROR_CLOSED);
-                            } else {
-                                throw new StreamLoop_Exception(StreamLoop_WebSocket_Const::ERROR_UNKNOWN_OPCODE);
-                            }
-
-                            // спец-костыль: если данные идут - похер на iframe ping-pong
-                            $this->_active = true;
-
-                            // Сдвигаем указатель на следующий фрейм
-                            $offset += $frameLength;
-                        }
-
-                        if ($offset == $bufLen) {
-                            $buffer = '';
-                            $bufLen = 0;
-                            $offset = 0;
-                        }
-
-                        if ($length < 16384) {
-                            // Если fread вернул меньше, чем запрошено - дальше не дренируем,
-                            // но только для non-crypto, потому что SSL_read будет выдавать меньшие фрагменты чем 16k,
-                            // а для crypto я буду проверять на === ''
-                            if (!$this->_crypto) {
-                                break;
-                            }
-                        }
                     } elseif ($data === '') {
-                        // на втором месте по частоте срабатывания - пустая строка, я упрусь в drain limit
-                        // Если fread вернул пустую строку, проверяем, достигнут ли EOF
-                        // upd: она запускается только если drain вернул пустоту, что бывает очень редко, так как есть проверка на length
-                        if ($drainCounter == 1) { // этот if экономит 350 -> 30 ns/call
-                            if ($this->_checkEOF($tsSelect)) { // in drain read
-                                // EOF: connection closed by remote host
-                                return; // на выход, чтобы дальше ничего не проверять, ошибка уже выкинута
-                            }
+                        // EOF я проверяю только если считали путосту и только на первом круге drain-чтения
+                        if ($drainCounter == 1) {
+                            $this->_checkEOF($tsSelect);
+                            return; // новых байтов нет, старый хвост уже лежит в $this->_buffer
                         }
                         break;
                     } elseif ($data === false) {
-                        // и в редких случаях ошибка drain
+                        // в редких случаях ошибка fread:
                         // в неблокирующем режиме если данных нет - то будет string ''
                         // а если false - то это ошибка чтения
                         // например, PHP Warning: fread(): SSL: Connection reset by peer
                         //$errorString = error_get_last()['message'];
+                        //break; // сначала разберем то, что успели прочитать
+
+                        // насрать: если соединение закрылось, то проще сразу сказать что всему пиздец чем дочитывать данные
                         throw new StreamLoop_Exception(StreamLoop_TCP_Const::ERROR_CLOSED);
+                    } else {
+                        // специльный хак: если в $data будет 0 (число) - то первый if(data) его пропустит.
+                        // но мне так надо делать, чтобы if-tree: чаще всего данные есть и они не 0, поэтому я их приклею и даже не пойду в остальные if eof/false.
+                        $buffer .= $data;
                     }
                 }
 
-                // сохраняем хвост
-                if ($offset > 0) {
-                    $buffer = substr($buffer, $offset);
-                }
-                $this->_buffer = $buffer;
+                // === STEP 2: ws frame parser ===
 
+                $bufLen = strlen($buffer); // O(1)
+                $offset = 0;
+
+                // минимальный заголовок - 2 байта
+                while ($bufLen - $offset >= 2) {
+                    $secondByte = ord($buffer[$offset + 1]);
+
+                    // FAST PATH
+                    // законченный TEXT-кадр, без маски, длина через 126
+                    if ($secondByte == 126) { // Маски нет, длина payload записана следующими двумя байтами
+                        if ($buffer[$offset] == "\x81") { // FIN=1, RSV=0, opcode=text
+                            // Для заголовка нужны 4 байта.
+                            if ($bufLen - $offset < 4) {
+                                break;
+                            }
+
+                            $payloadLength = (ord($buffer[$offset + 2]) << 8) | ord($buffer[$offset + 3]);
+
+                            $frameEnd = $offset + 4 + $payloadLength;
+
+                            // кадр еще не дочитан
+                            if ($frameEnd > $bufLen) {
+                                break;
+                            }
+
+                            //var_dump(($frameEnd == $bufLen));
+
+                            $this->_onReceive( // fast path
+                                $tsSelect,
+                                substr(
+                                    $buffer,
+                                    $offset + 4,
+                                    $payloadLength
+                                ),
+                                1
+                            );
+
+                            $this->_active = true;
+
+                            // Сразу переходим к следующему кадру.
+                            $offset = $frameEnd;
+                            continue;
+                        }
+                    }
+
+                    $lenFlag = $secondByte & 0x7F;
+
+                    if ($lenFlag == 126) { // чаще всего срабатывает 126
+                        $maskOffset = 4; // 2 + 2 bytes ext len
+                        if ($bufLen - $offset < $maskOffset) {
+                            break;
+                        }
+                        $payloadLength = (ord($buffer[$offset + 2]) << 8) | ord($buffer[$offset + 3]);
+                    } elseif ($lenFlag == 127) { // 127 почти никогда не срабатывает
+                        $maskOffset = 10; // 2 + 8 bytes ext len
+                        if ($bufLen - $offset < $maskOffset) {
+                            break;
+                        }
+                        // я проверял, тут unpack(J) это правильно и это быстрее чем ord
+                        $payloadLength = unpack('J', $buffer, $offset + 2)[1];
+                    } else {
+                        $maskOffset = 2;
+                        $payloadLength = $lenFlag; // 0..125
+                    }
+
+                    // разные ветки на if masked or not, причем обычно NOT masked:
+                    if ($secondByte < 128) {
+                        // not masked
+                        $frameLength = $maskOffset + $payloadLength;
+                        if ($bufLen - $offset < $frameLength) {
+                            break;
+                        }
+
+                        $payload = substr(
+                            $buffer,
+                            $offset + $maskOffset,
+                            $payloadLength
+                        );
+                    } else {
+                        // masked
+                        $frameLength = $maskOffset + $payloadLength + 4;
+                        if ($bufLen - $offset < $frameLength) {
+                            break;
+                        }
+
+                        $payload = substr(
+                            $buffer,
+                            $offset + $maskOffset + 4,
+                            $payloadLength
+                        );
+
+                        $maskKey = substr($buffer, $offset + $maskOffset, 4);
+
+                        // повторяем маску до длины payload и XOR'им строкой
+                        //$mask = str_repeat($maskKey, ($payloadLength + 3) >> 2);
+                        //$payload ^= substr($mask, 0, $payloadLength);
+                        // XOR возьмет только strlen($payload) байт из правого операнда автоматически
+                        $payload ^= str_repeat($maskKey, ($payloadLength >> 2) + 1);
+                    }
+
+                    // обработка опкодов
+                    $firstByte = ord($buffer[$offset]);
+                    $fin = ($firstByte & 0x80) !== 0;
+                    $opcode = $firstByte & 0x0F;
+
+                    if ($opcode == 0x1) { // text
+                        # debug:start
+                        Cli::Print_n(__CLASS__.': received opcode='.$opcode.' '.$payload);
+                        # debug:end
+
+                        if ($fin) {
+                            //var_dump(($offset + $frameLength) === $bufLen);
+                            $this->_onReceive($tsSelect, $payload, $opcode); // text
+                        } else {
+                            $this->_fragmentOpcode = $opcode;
+                            $this->_fragmentPayload = $payload;
+                        }
+                    } elseif ($opcode == 0x2) { // binary
+                        # debug:start
+                        Cli::Print_n(__CLASS__.': received opcode='.$opcode.' '.$payload);
+                        # debug:end
+
+                        if ($fin) {
+                            //var_dump(($offset + $frameLength) === $bufLen);
+                            $this->_onReceive($tsSelect, $payload, $opcode); // binary
+                        } else {
+                            $this->_fragmentOpcode = $opcode;
+                            $this->_fragmentPayload = $payload;
+                        }
+                    } elseif ($opcode == 0x0) { // continuation
+                        # debug:start
+                        Cli::Print_n(__CLASS__.': received opcode='.$opcode.' '.$payload);
+                        # debug:end
+
+                        if ($this->_fragmentOpcode < 0) {
+                            throw new StreamLoop_Exception(StreamLoop_WebSocket_Const::ERROR_UNKNOWN_OPCODE);
+                        }
+
+                        $this->_fragmentPayload .= $payload;
+
+                        if ($fin) {
+                            $this->_onReceive($tsSelect, $this->_fragmentPayload, $this->_fragmentOpcode); // fragmented
+                            $this->_fragmentOpcode = -1;
+                            $this->_fragmentPayload = '';
+                        }
+                    } elseif ($opcode == 0xA) { // FRAME PONG
+                        # debug:start
+                        Cli::Print_n(__CLASS__ . ": received frame-pong $payload");
+                        # debug:end
+                    } elseif ($opcode == 0x9) { // FRAME PING
+                        # debug:start
+                        Cli::Print_n(__CLASS__ . ": received frame-ping & sent frame-pong $payload");
+                        # debug:end
+
+                        $this->write($payload, 0xA); // pong
+                    } elseif ($opcode == 0x8) { // FRAME CLOSED
+                        throw new StreamLoop_Exception(StreamLoop_TCP_Const::ERROR_CLOSED);
+                    } else {
+                        throw new StreamLoop_Exception(StreamLoop_WebSocket_Const::ERROR_UNKNOWN_OPCODE);
+                    }
+
+                    // спец-костыль: если данные идут - похер на iframe ping-pong
+                    $this->_active = true;
+
+                    // Сдвигаем указатель на следующий фрейм
+                    $offset += $frameLength;
+                }
+
+                if ($offset == $bufLen) {
+                    // если прочитали все - буфер очищаем
+                    $this->_buffer = '';
+                } else {
+                    // иначе смещаем его на остаток
+                    $this->_buffer = substr($buffer, $offset);
+                }
             } catch (StreamLoop_Exception $se) {
                 $this->throwError($tsSelect, $se->getMessage());
-                return;
             } catch (Exception $ue) {
                 // тут вылетаем, но надо сделать disconnect
                 $this->throwError($tsSelect, StreamLoop_TCP_Const::ERROR_USER, $ue->getMessage());
-                return;
             } catch (Throwable $te) {
                 // более жесткая ошибка
                 $this->throwError($tsSelect, StreamLoop_TCP_Const::ERROR_USER, $te->getMessage());
-                return;
             }
 
+            return;
         } elseif ($this->_state == StreamLoop_TCP_Const::STATE_HANDSHAKING) {
             $this->_processHandshake($tsSelect);
         } elseif ($this->_state == StreamLoop_WebSocket_Const::STATE_UPGRADING) {
