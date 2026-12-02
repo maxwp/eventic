@@ -69,6 +69,14 @@ abstract class StreamLoop_WebSocket_Abstract extends StreamLoop_TCP_Abstract {
              * = в некоторых случаях оно будет опережать данные, но это несколько us (даже не ms), но чаще всего оно будет более близкое к реальному hw ts.
              */
 
+            /**
+             * Текущие параметры @performance
+             * fread от 0.8 до 5 us, разброс, в среднем 2 us
+             * парсинг одного ws frame - 300 ns
+             * а внутри уже разбор json/prce и это долго, может быть 1-2 us на все
+             * = поэтому мы стараемся сократить количество fread и сократить количество onreceive, чтобы меньше парсить
+             */
+
             // один общий try-catch экономит до 11% cpu time если вызовов onReceive несколько
             try {
                 // === STEP 1: drain fread to byffer ===
