@@ -43,7 +43,7 @@ abstract class StreamLoop_TCP_Abstract extends StreamLoop_Handler_Abstract {
             stream_set_blocking($stream, false);
 
             // для TLS все равно прийдется ставить буфер
-            stream_set_chunk_size($stream, 16384);
+            stream_set_chunk_size($stream, 65536); // 64K
 
             // отключаем буферизацию php
             stream_set_read_buffer($stream, 0);
@@ -91,6 +91,7 @@ abstract class StreamLoop_TCP_Abstract extends StreamLoop_Handler_Abstract {
                 $this->_destinationPort = $port;
                 $this->_destinationIP = $ip; // @todo ip пока не проверяется
                 $this->_crypto = $crypto;
+                $this->_cryptoInverted = !$crypto; // инвертируем для супер-быстрого сравнения в hot path
 
                 return;
             }
@@ -192,5 +193,6 @@ abstract class StreamLoop_TCP_Abstract extends StreamLoop_Handler_Abstract {
     private $_sourceIP = '0.0.0.0'; // string, any ip by default
     private $_sourcePort = 0; // int, any port by default
     protected $_crypto = true; // bool
+    protected $_cryptoInverted = false; // bool inversted
 
 }

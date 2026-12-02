@@ -70,15 +70,24 @@ abstract class StreamLoop_WebSocket_Abstract extends StreamLoop_TCP_Abstract {
                 // в live это редкий случай, но бывает.
                 // читаю до 5 раз по 64К
                 for ($drainCounter = 1; $drainCounter <= 5; $drainCounter++) {
-                    $data = fread($this->stream, 65536);
+                    $data = fread($this->stream, 65536); // 64K
+                    $length = strlen($data); // O(1)
 
                     # debug:start
-                    Cli::Print_n(__CLASS__ . ": drain=$drainCounter fread(".strlen($data).") $data");
+                    Cli::Print_n(__CLASS__ . ": drain=$drainCounter fread($length) $data");
                     # debug:end
 
-                    if ($data) {
+                    if ($length > 0) {
                         // так надо делать для if-tree hot path: потому что данные чаще есть чем нет
                         $buffer .= $data;
+
+                        // если у меня нет шифрования и fread вернул меньше запрашиваемого - то stop drain, дальше данных нет
+                        // тут чаще no-crypto, поэтому оно первое в if-tree
+                        if ($this->_cryptoInverted) {
+                            if ($length < 65536) {
+                                break;
+                            }
+                        }
                     } elseif ($data === '') {
                         // EOF я проверяю только если считали путосту и только на первом круге drain-чтения
                         if ($drainCounter == 1) {
@@ -96,10 +105,6 @@ abstract class StreamLoop_WebSocket_Abstract extends StreamLoop_TCP_Abstract {
 
                         // насрать: если соединение закрылось, то проще сразу сказать что всему пиздец чем дочитывать данные
                         throw new StreamLoop_Exception(StreamLoop_TCP_Const::ERROR_CLOSED);
-                    } else {
-                        // специльный хак: если в $data будет 0 (число) - то первый if(data) его пропустит.
-                        // но мне так надо делать, чтобы if-tree: чаще всего данные есть и они не 0, поэтому я их приклею и даже не пойду в остальные if eof/false.
-                        $buffer .= $data;
                     }
                 }
 
