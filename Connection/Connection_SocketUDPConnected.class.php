@@ -22,8 +22,8 @@ class Connection_SocketUDPConnected extends Connection_SocketUDP {
     }
 
     public function connect() {
-        if (socket_connect($this->_socket, $this->_host, $this->_port) == false) {
-            throw new Connection_Exception("Cannot UDP connect to $this->_host:$this->_port");
+        if (!socket_connect($this->_socket, $this->_host, $this->_port)) {
+            throw new Connection_Exception(__CLASS__." cannot UDP connect to $this->_host:$this->_port");
         }
     }
 
@@ -41,15 +41,12 @@ class Connection_SocketUDPConnected extends Connection_SocketUDP {
             $this->connect();
 
             // повторная отправка
-            return socket_write(
+            socket_write(
                 $this->_socket,
                 $message,
                 $messageSize,
             ) == $messageSize;
         }
-
-        // я отправил успешно
-        return true;
     }
 
     private $_host;
