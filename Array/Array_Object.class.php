@@ -18,7 +18,7 @@ class Array_Object extends ArrayObject {
     public function max() {
         $max = false;
         foreach ($this as $x) {
-            if ($x > $max || $max === false) {
+            if ($x > $max || $max === false) { // @todo optimize
                 $max = $x;
             }
         }
@@ -28,7 +28,7 @@ class Array_Object extends ArrayObject {
     public function min() {
         $min = false;
         foreach ($this as $x) {
-            if ($x < $min || $min === false) {
+            if ($x < $min || $min === false) { // @todo optimize
                 $min = $x;
             }
         }
@@ -90,7 +90,7 @@ class Array_Object extends ArrayObject {
         if ($cnt % 2) {
             return $a[$half];
         } else {
-            return ($a[$half - 1] + $a[$half]) / 2;
+            return ($a[$half - 1] + $a[$half]) * 0.5; // @todo деление на 2
         }
     }
 
@@ -130,13 +130,14 @@ class Array_Object extends ArrayObject {
         if (!$cnt) {
             return 0;
         }
-        $a = $this->_getArrayCopySorted();
-        $index = ($percentile / 100) * ($cnt - 1);
+
+        $index = ($percentile * 0.01) * ($cnt - 1);
         $lower = floor($index);
         $upper = ceil($index);
         if ($lower == $upper) {
-            return $a[$lower];
+            return $this->_getArrayCopySorted()[$lower];
         } else {
+            $a = $this->_getArrayCopySorted();
             return $a[$lower] + ($a[$upper] - $a[$lower]) * ($index - $lower);
         }
     }
