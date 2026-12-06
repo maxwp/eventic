@@ -13,15 +13,21 @@ class Connection_SocketUDPConnected extends Connection_SocketUDP {
 
     // @todo override read() to socket_recv()
 
-    public function __construct($host, $port) {
+    public function __construct($host, $port, $localPort = false) {
         parent::__construct();
 
         // @todo verify host & port
         $this->_host = $host;
         $this->_port = $port;
+        $this->_localPort = $localPort;
     }
 
     public function connect() {
+        if ($this->_localPort) {
+            if (!socket_bind($this->_socket, '0.0.0.0', $this->_localPort)) {
+                throw new Connection_Exception(__CLASS__." cannot bind to local port {$this->_localPort}");
+            }
+        }
         if (!socket_connect($this->_socket, $this->_host, $this->_port)) {
             throw new Connection_Exception(__CLASS__." cannot UDP connect to $this->_host:$this->_port");
         }
@@ -49,7 +55,8 @@ class Connection_SocketUDPConnected extends Connection_SocketUDP {
         }
     }
 
-    private $_host;
-    private $_port;
+    private $_host; // string
+    private $_port; // int
+    private $_localPort; // int
 
 }
