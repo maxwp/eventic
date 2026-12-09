@@ -135,6 +135,8 @@ ClassLoader::Get()->registerClassArray([
     __DIR__.'/MA/MA_DelayedValue.class.php',
     __DIR__.'/MA/MA_Exponential.class.php',
     __DIR__.'/MA/MA_ExponentialCount.class.php',
+    __DIR__.'/MA/MA_PrevBase.class.php',
+    __DIR__.'/MA/MA_JumpBase.class.php',
 
     __DIR__.'/Cron/Cron.class.php',
     __DIR__.'/Cron/Cron_Clear.class.php',
