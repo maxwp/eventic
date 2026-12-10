@@ -253,6 +253,8 @@ class Cli {
     public const BG_MAGENTA = "45";
     public const BG_CYAN    = "46";
     public const BG_WHITE   = "47";
+    public const FG_GRAY       = "38;5;244"; // Серый        #808080
+    public const FG_LIGHT_GRAY = "38;5;252"; // Светло-серый #D0D0D0
     public const BG_DEFAULT = "49"; // фон по умолчанию
 
     // -------------------------------------------------
