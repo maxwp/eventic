@@ -99,7 +99,7 @@ class Cli {
 
         $first = true;
 
-        self::PrintSGRStart(self::BOLD_ON, self::FG_GREEN_BRIGHT);
+        self::PrintSGRStart(self::BOLD_ON, self::FG_GREEN);
         foreach ($args as $arg) {
             if (!$arg) {
                 continue;
@@ -138,7 +138,7 @@ class Cli {
 
         $first = true;
 
-        self::PrintSGRStart(self::BOLD_ON, self::FG_GREEN_BRIGHT);
+        self::PrintSGRStart(self::BOLD_ON, self::FG_GREEN);
         foreach ($args as $arg) {
             if (!$arg) {
                 continue;
