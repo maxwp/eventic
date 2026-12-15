@@ -82,31 +82,13 @@ class Cron extends Pattern_ASingleton {
         }
     }
 
-    // @todo универсальный метод построения команды в Cli::
     private function _makeCommand($data) {
-        $className = $data['classname'];
-        $argumentArray = $data['argumentArray'];
-
-        if ($argumentArray) {
-            ksort($argumentArray);
-
-            $a = [];
-            foreach ($argumentArray as $key => $value) {
-                if (is_array($value)) {
-                    $a[] = $key . '=[' . implode(',', $value) . ']';
-                } elseif ($value === true) {
-                    $a[] = $key;
-                } else {
-                    $a[] = "$key=$value";
-                }
-            }
-            $argumentString = implode(' ', $a);
-            unset($a);
-        } else {
-            $argumentString = '';
-        }
-
-        return "ee-run.php $className $argumentString";
+        return Cli::BuildCmd(
+            $data['classname'],
+            $data['argumentArray'],
+            'ee-run.php',
+            true,
+        );
     }
 
     public function clear() {

@@ -1,7 +1,31 @@
 <?php
 class Cli {
 
+    // @todo надо разделить Cli & TUI, потому что Cli это команда
     // @todo надо делать не static, потому что terminal witdh один раз запрашивается
+
+    // @todo метод всунут не туда
+    public static function BuildCmd($className, $argumentArray, $prefix = 'ee', $sort = false) {
+        if ($sort) {
+            ksort($argumentArray);
+        }
+
+        $a = [];
+        foreach ($argumentArray as $key => $value) {
+            if (is_array($value)) {
+                $a[] = "$key=[".implode(',', $value).']';
+            } elseif ($value === true) {
+                $a[] = "$key";
+            } else {
+                if (str_contains($value, ' ')) {
+                    $value = '"'.$value.'"';
+                }
+                $a[] = "$key=$value";
+            }
+        }
+
+        return $prefix.' '.$className.' '.implode(' ', $a);
+    }
 
     public static function PrintOffset($length, $s = ' ') {
         echo str_repeat($s, $length);
