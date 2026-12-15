@@ -47,6 +47,24 @@ class Cli {
         echo $s.PHP_EOL;
     }
 
+    public static function Print_n_success($s) {
+        self::PrintSGRStart(Cli::FG_GREEN_BRIGHT);
+        self::Print_n($s);
+        self::PrintSGREnd();
+    }
+
+    public static function Print_n_warning($s) {
+        self::PrintSGRStart(Cli::FG_YELLOW_BRIGHT);
+        self::Print_n($s);
+        self::PrintSGREnd();
+    }
+
+    public static function Print_n_failure($s) {
+        self::PrintSGRStart(Cli::FG_RED_BRIGHT);
+        self::Print_n($s);
+        self::PrintSGREnd();
+    }
+
     public static function Print_break($symbol = '-', $length = 120, $separator = "\n") {
         echo $separator;
         echo str_repeat($symbol, $length);

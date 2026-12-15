@@ -68,21 +68,15 @@ abstract class EE_Content_Abstract_Cli extends EE_Content_Abstract implements EE
     }
 
     public function print_n_success($s) {
-        $this->printSGRStart(Cli::FG_GREEN_BRIGHT);
-        $this->print_n($s);
-        $this->printSGREnd();
+        Cli::Print_n_success($s);
     }
 
     public function print_n_warning($s) {
-        $this->printSGRStart(Cli::FG_YELLOW_BRIGHT);
-        $this->print_n($s);
-        $this->printSGREnd();
+        Cli::Print_n_warning($s);
     }
 
     public function print_n_failure($s) {
-        $this->printSGRStart(Cli::FG_RED_BRIGHT);
-        $this->print_n($s);
-        $this->printSGREnd();
+        Cli::Print_n_failure($s);
     }
 
     // @todo experimental cache, maybe move to other class or inherit in other layer
