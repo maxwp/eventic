@@ -142,6 +142,20 @@ class Array_Object extends ArrayObject {
         }
     }
 
+    public function quantileCount($from, $to) {
+        $min = $this->quantile($from);
+        $max = $this->quantile($to);
+
+        $cnt = 0;
+        foreach ($this as $x) {
+            if ($x >= $min && $x <= $max) {
+                $cnt++;
+            }
+        }
+
+        return $cnt;
+    }
+
     /**
      * сумма элементов в хвосте хвост (>= квантиля)
      * сюда надо передавать сразу значение квантиля
