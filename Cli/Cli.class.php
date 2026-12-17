@@ -210,17 +210,31 @@ class Cli {
         print_r($a);
     }
 
+    public static function Print_space($cnt) {
+        echo str_repeat(' ', $cnt);
+    }
+
     public static function Print_f($s, $format, $eol = ' ', $sgr = false) {
         if ($sgr) {
             self::PrintSGRStart($sgr);
-        }
-        if (str_contains($format, '%')) {
-            echo sprintf($format, $s) . $eol;
-        } else {
-            echo sprintf('%1$' . $format, $s) . $eol;
-        }
-        if ($sgr) {
+            if (str_contains($format, '%')) {
+                echo sprintf($format, $s) . $eol;
+            } else {
+                echo sprintf('%1$' . $format, $s) . $eol;
+            }
             self::PrintSGREnd();
+        } else {
+            if (str_contains($format, '%')) {
+                echo sprintf($format, $s);
+                self::PrintSGRStart(Cli::FG_GRAY);
+                echo $eol;
+                self::PrintSGREnd();
+            } else {
+                echo sprintf('%1$' . $format, $s);
+                self::PrintSGRStart(Cli::FG_GRAY);
+                echo $eol;
+                self::PrintSGREnd();
+            }
         }
     }
 

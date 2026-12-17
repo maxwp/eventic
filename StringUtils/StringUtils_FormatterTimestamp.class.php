@@ -1,4 +1,7 @@
 <?php
+/**
+ * @deprecated хуета ради 1e-6
+ */
 final class StringUtils_FormatterTimestamp {
 
     public static function FormatTimestamp($value) {
