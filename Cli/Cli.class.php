@@ -215,27 +215,17 @@ class Cli {
     }
 
     public static function Print_f($s, $format, $eol = ' ', $sgr = false) {
-        if ($sgr) {
-            self::PrintSGRStart($sgr);
-            if (str_contains($format, '%')) {
-                echo sprintf($format, $s) . $eol;
-            } else {
-                echo sprintf('%1$' . $format, $s) . $eol;
-            }
-            self::PrintSGREnd();
-        } else {
-            if (str_contains($format, '%')) {
-                echo sprintf($format, $s);
-                self::PrintSGRStart(Cli::FG_GRAY);
-                echo $eol;
-                self::PrintSGREnd();
-            } else {
-                echo sprintf('%1$' . $format, $s);
-                self::PrintSGRStart(Cli::FG_GRAY);
-                echo $eol;
-                self::PrintSGREnd();
-            }
+        if (!str_contains($format, '%')) {
+            $format = '%1$' . $format;
         }
+
+        if ($sgr) self::PrintSGRStart($sgr);
+        echo sprintf($format, $s);
+        if ($sgr) self::PrintSGREnd();
+
+        self::PrintSGRStart(Cli::FG_GRAY);
+        echo $eol;
+        self::PrintSGREnd();
     }
 
     // -------------------------------------------------
