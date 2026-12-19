@@ -65,7 +65,11 @@ class Cli {
         self::PrintSGREnd();
     }
 
-    public static function Print_break($symbol = '-', $length = 120, $separator = "\n") {
+    public static function Print_break($symbol = '-', $length = false, $separator = "\n") {
+        if (!$length) {
+            $length = self::_TerminalWidthLimited();
+        }
+
         echo $separator;
         echo str_repeat($symbol, $length);
         echo $separator;
@@ -98,7 +102,7 @@ class Cli {
     }
 
     private static function _TerminalWidthLimited() {
-        return max(80, (int) floor(self::TerminalWidth() * 0.8));
+        return min(max(80, (int) floor(self::TerminalWidth())), 200);
     }
 
     public static function IsTerminal() {
