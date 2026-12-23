@@ -21,6 +21,7 @@ class Task_Cli extends EE_Content_Abstract_Cli {
                     $this->print_t(json_encode($x['argumentArray']));
                     $this->print_n();
                 }
+                $this->print_n("total = ".count($taskArray));
             } elseif ($line == 'clear') {
                 Task::Get()->clearTaskArray();
                 $this->print_n_success('cleared');
